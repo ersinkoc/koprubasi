@@ -77,6 +77,8 @@ export class Engine {
 
   async start(): Promise<void> {
     await this.enter(0);
+    // ilk çizim bütün gölgelendiricileri derler; yükleme ekranı dururken olsun
+    if (!this.manual) { this.step(0); this.draw(); }
     set({ ready: true });
     if (!this.manual) this.renderer.setAnimationLoop(this.frame);
   }
