@@ -46,7 +46,7 @@ export class Engine {
   private camPos = new Vector3(); private look = new Vector3(); private snap = true;
   private drag: { x: number; y: number } | null = null;
   private pending: number | null = null;
-  private lastShift = 0;
+  private lastShift = 0; private hold = 0.3;
   private busy = false; private veilT = 1;
   private frames = 0; private acc = 0; private t = 0;
   manual = false;
@@ -96,6 +96,7 @@ export class Engine {
     this.game = null;
     this.walker.root.visible = true;
     this.parkWalker();
+    this.hold = 0.3; this.frames = this.acc = 0; this.trial = null;
     this.rig.daz = this.rig.del = 0; this.rig.zoom = 1.22; this.snap = true;
     w.animate(this.t, 0, null);
     this.renderer.setRenderTarget(this.post.main);
@@ -144,7 +145,7 @@ export class Engine {
   setQuality(q: 'auto' | Tier): void {
     set({ quality: q });
     this.tier = q === 'auto' ? (this.small ? 'low' : 'high') : q;
-    this.frames = 0; this.acc = 0;
+    this.frames = this.acc = 0; this.trial = null; this.topped = this.capped = false;
     this.applyTier();
   }
   snapshot(): HTMLCanvasElement { return this.canvas; }
@@ -185,17 +186,27 @@ export class Engine {
     const raw = this.timer.getDelta();
     this.step(Math.min(raw, 0.05));
     this.draw();
-    if (get().quality === 'auto' && !this.busy && document.visibilityState === 'visible' && raw < 0.4) {
-      this.frames++; this.acc += raw;
-      if (this.frames === 90) {
-        const avg = this.acc / 90;
-        if (avg > 0.024 && this.tier !== 'low') { this.tier = this.tier === 'ultra' ? 'high' : 'low'; this.applyTier(); }
-        else if (avg < 0.0092 && this.tier === 'high' && !this.small) { this.tier = 'ultra'; this.applyTier(); this.frames = -100000; }
-        if (this.frames > 0) this.frames = 0;
-        this.acc = 0;
-      }
-    }
+    if (get().quality === 'auto' && !this.busy && this.veilT === 0 && document.visibilityState === 'visible' && raw < 0.4) this.adapt(raw);
   };
+
+  /**
+   * Otomatik kalite. Kademe değiştirip sonucu ölçer: düşürmek kareyi hızlandırmıyorsa sorun ekran kartı değil
+   * ekranın ya da tarayıcının kare sınırıdır, eski kademeye döner. Yükseltmek yavaşlatıyorsa geri alır.
+   */
+  private adapt(raw: number): void {
+    if (++this.frames <= 12) return; // geçiş takılmalarını sayma
+    this.acc += raw;
+    if (this.frames < 90) return;
+    const avg = this.acc / (this.frames - 12), tr = this.trial;
+    this.frames = this.acc = 0; this.trial = null;
+    const to = (t: Tier) => { this.tier = t; this.applyTier(); };
+    if (tr?.dir === 1) { if (avg > tr.avg * 1.15) { to(tr.from); this.topped = true; } return; }
+    if (tr?.dir === -1 && avg > tr.avg * 0.88) { to(tr.from); this.capped = true; return; }
+    if (avg > 0.024 && this.tier !== 'low' && !this.capped) { this.trial = { from: this.tier, avg, dir: -1 }; this.topped = true; to(this.tier === 'ultra' ? 'high' : 'low'); }
+    else if (avg < 0.0178 && this.tier === 'high' && !this.small && !this.topped) { this.trial = { from: 'high', avg, dir: 1 }; to('ultra'); }
+  }
+  private trial: { from: Tier; avg: number; dir: 1 | -1 } | null = null;
+  private topped = false; private capped = false;
 
   step(dt: number): void {
     this.t += dt;
@@ -208,7 +219,8 @@ export class Engine {
         const i = this.pending;
         void this.enter(i).finally(() => { this.busy = false; this.pending = null; set({ moving: false }); });
       }
-    } else if (get().ready) this.veilT = Math.max(0, this.veilT - dt / 1.15);
+    } else if (this.hold > 0) this.hold -= dt; // ilk kareler perdenin arkasında çizilsin
+    else if (get().ready) this.veilT = Math.max(0, this.veilT - dt / 1.15);
     this.post.veil = this.veilT;
     if (this.busy) return;
 
