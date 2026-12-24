@@ -132,7 +132,7 @@ export class PromptBridge extends World {
 
     const g = dreamGate(); g.position.set(0, -0.1, -L - 8.5);
     const s = forSale({ tr: 'Manzaralı, acil', en: 'Great view, urgent' }); s.position.set(-3.3, 0.1, 2.9); s.rotation.y = 0.32;
-    this.group.add(g, s, birds(11, [10, 8, -60], 42), motes(420, [46, 26, 46], '#ffd9a0', 34, 0.12, 0.8, 1.6));
+    this.group.add(g, s, birds(11, [6, 10, -95], 34), motes(420, [46, 26, 46], '#ffd9a0', 34, 0.12, 0.8, 1.6));
     this.reset();
   }
 
